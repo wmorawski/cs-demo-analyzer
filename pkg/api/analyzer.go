@@ -90,6 +90,11 @@ func analyzeDemo(demoPath string, options AnalyzeDemoOptions) (*Match, error) {
 	parserConfig := dem.DefaultParserConfig
 	parserConfig.NetMessageDecryptionKey = demo.NetMessageDecryptionPublicKey
 	parserConfig.DisableMimicSource1Events = demo.Type == constants.DemoTypePOV
+	// Tactyx fork patch: tolerate PacketEntities panics from demoinfocs sendtables2
+	// ("unable to find existing entity <N>"). demoinfocs ships this exact escape
+	// hatch but cs-demo-analyzer does not surface it. Affects a small subset of
+	// CS2 demos (POV demos, GOTV streams with corrupted/missing entity baseline).
+	parserConfig.IgnorePacketEntitiesPanic = true
 
 	parser := dem.NewParserWithConfig(file, parserConfig)
 	defer parser.Close()
