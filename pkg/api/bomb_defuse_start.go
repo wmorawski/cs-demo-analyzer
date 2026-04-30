@@ -1,7 +1,7 @@
 package api
 
 import (
-	"github.com/markus-wa/demoinfocs-golang/v4/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/common"
 )
 
 type BombDefuseStart struct {
@@ -18,6 +18,7 @@ type BombDefuseStart struct {
 
 func newBombDefuseStart(analyzer *Analyzer, player *common.Player) *BombDefuseStart {
 	parser := analyzer.parser
+	position := lastKnownPlayerPosition(player)
 
 	return &BombDefuseStart{
 		Frame:                  parser.CurrentFrame(),
@@ -26,8 +27,8 @@ func newBombDefuseStart(analyzer *Analyzer, player *common.Player) *BombDefuseSt
 		PlanterName:            player.Name,
 		PlanterSteamID64:       player.SteamID64,
 		IsPlayerControllingBot: player.IsControllingBot(),
-		X:                      player.LastAlivePosition.X,
-		Y:                      player.LastAlivePosition.Y,
-		Z:                      player.LastAlivePosition.Z,
+		X:                      position.X,
+		Y:                      position.Y,
+		Z:                      position.Z,
 	}
 }

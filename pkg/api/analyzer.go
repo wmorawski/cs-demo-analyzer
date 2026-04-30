@@ -12,10 +12,10 @@ import (
 	"github.com/akiver/cs-demo-analyzer/internal/strings"
 	"github.com/akiver/cs-demo-analyzer/pkg/api/constants"
 	"github.com/golang/geo/r3"
-	dem "github.com/markus-wa/demoinfocs-golang/v4/pkg/demoinfocs"
-	"github.com/markus-wa/demoinfocs-golang/v4/pkg/demoinfocs/common"
-	events "github.com/markus-wa/demoinfocs-golang/v4/pkg/demoinfocs/events"
-	st "github.com/markus-wa/demoinfocs-golang/v4/pkg/demoinfocs/sendtables"
+	dem "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs"
+	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/common"
+	events "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/events"
+	st "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/sendtables"
 )
 
 const (
@@ -88,21 +88,12 @@ func analyzeDemo(demoPath string, options AnalyzeDemoOptions) (*Match, error) {
 	defer file.Close()
 
 	parserConfig := dem.DefaultParserConfig
-	parserConfig.NetMessageDecryptionKey = demo.NetMessageDecryptionPublicKey
 	parserConfig.DisableMimicSource1Events = demo.Type == constants.DemoTypePOV
-	// Tactyx fork patch: tolerate PacketEntities panics from demoinfocs sendtables2
-	// ("unable to find existing entity <N>"). demoinfocs ships this exact escape
-	// hatch but cs-demo-analyzer does not surface it. Affects a small subset of
-	// CS2 demos (POV demos, GOTV streams with corrupted/missing entity baseline).
+	// demoinfocs v5 exposes this guard natively; keep it enabled for problematic demos.
 	parserConfig.IgnorePacketEntitiesPanic = true
 
 	parser := dem.NewParserWithConfig(file, parserConfig)
 	defer parser.Close()
-
-	_, err = parser.ParseHeader()
-	if err != nil {
-		return nil, err
-	}
 
 	source := options.Source
 	if source == "" {
@@ -194,25 +185,15 @@ func analyzeDemo(demoPath string, options AnalyzeDemoOptions) (*Match, error) {
 		return nil, err
 	}
 
-	// Required for CS2 demos, the following data are available only at the end of the parsing in the CDemoFileInfo message.
-	// The parser updates the header values when the CDemoFileInfo message is parsed.
-	// Unfortunately, some CS2 demos may not contain this message and so the header values are not updated.
-	// We fallback to the parser's internal values in such cases.
-	header := parser.Header()
-	match.TickCount = header.PlaybackTicks
 	if match.TickCount == 0 {
 		match.TickCount = analyzer.currentTick()
 	}
 
-	match.Duration = header.PlaybackTime
 	if match.Duration == 0 {
 		match.Duration = parser.CurrentTime()
 	}
 	if match.Duration > 0 {
-		frames := int(header.PlaybackFrames)
-		if frames == 0 {
-			frames = parser.CurrentFrame()
-		}
+		frames := parser.CurrentFrame()
 		match.FrameRate = float64(frames) / match.Duration.Seconds()
 	}
 
@@ -227,6 +208,40 @@ func AnalyzeDemo(demoPath string, options AnalyzeDemoOptions) (*Match, error) {
 	match, err := analyzeDemo(demoPath, options)
 
 	return match, err
+}
+
+func lastKnownPlayerPosition(player *common.Player) r3.Vector {
+	if player == nil {
+		return r3.Vector{}
+	}
+
+	return player.Position()
+}
+
+func currentPlayerVelocity(player *common.Player) r3.Vector {
+	if player == nil {
+		return r3.Vector{}
+	}
+
+	if pawn := player.PlayerPawnEntity(); pawn != nil {
+		if velocity, ok := pawn.PropertyValue("m_vecVelocity"); ok {
+			return velocity.R3Vec()
+		}
+	}
+
+	return r3.Vector{}
+}
+
+func playerEyePosition(player *common.Player) r3.Vector {
+	if player == nil {
+		return r3.Vector{}
+	}
+
+	if pos, ok := player.PositionEyes(); ok {
+		return pos
+	}
+
+	return player.Position()
 }
 
 type AnalyzeAndExportDemoOptions struct {
@@ -855,7 +870,7 @@ func (analyzer *Analyzer) registerCommonHandlers(includePositions bool) {
 			return
 		}
 
-		analyzer.bombPlantPosition = event.Player.LastAlivePosition
+		analyzer.bombPlantPosition = lastKnownPlayerPosition(event.Player)
 
 		bombPlanted := newBombPlanted(analyzer, event)
 		match.BombsPlanted = append(match.BombsPlanted, bombPlanted)
@@ -1094,34 +1109,6 @@ func (analyzer *Analyzer) registerCommonHandlers(includePositions bool) {
 		}
 		chatMessage := newChatMessageFromGameEvent(analyzer, event)
 		match.ChatMessages = append(match.ChatMessages, chatMessage)
-	})
-
-	// CS:GO only
-	parser.RegisterEventHandler(func(event events.PlayerInspectingWeapon) {
-		if !analyzer.matchStarted() || event.Player == nil {
-			return
-		}
-
-		player := analyzer.match.PlayersBySteamID[event.Player.SteamID64]
-		if player == nil {
-			return
-		}
-
-		player.startWeaponInspection(analyzer.currentTick())
-	})
-
-	// CS:GO only
-	parser.RegisterEventHandler(func(event events.PlayerStopInspectingWeapon) {
-		if !analyzer.matchStarted() || event.Player == nil {
-			return
-		}
-
-		player := analyzer.match.PlayersBySteamID[event.Player.SteamID64]
-		if player == nil {
-			return
-		}
-
-		player.stopWeaponInspection(analyzer.currentTick())
 	})
 
 	// weaponInspectCancelButtons are the buttons (actions) that cancel an ongoing weapon inspection.

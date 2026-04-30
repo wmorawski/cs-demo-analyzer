@@ -2,7 +2,7 @@ package api
 
 import (
 	"github.com/akiver/cs-demo-analyzer/internal/converters"
-	events "github.com/markus-wa/demoinfocs-golang/v4/pkg/demoinfocs/events"
+	events "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/events"
 )
 
 type BombPlantStart struct {
@@ -21,6 +21,7 @@ type BombPlantStart struct {
 func newBombPlantStart(analyzer *Analyzer, event events.BombPlantBegin) *BombPlantStart {
 	parser := analyzer.parser
 	player := event.Player
+	position := lastKnownPlayerPosition(player)
 
 	return &BombPlantStart{
 		Frame:                  parser.CurrentFrame(),
@@ -30,8 +31,8 @@ func newBombPlantStart(analyzer *Analyzer, event events.BombPlantBegin) *BombPla
 		PlanterSteamID64:       player.SteamID64,
 		IsPlayerControllingBot: player.IsControllingBot(),
 		Site:                   converters.BombsiteToString(event.BombEvent.Site),
-		X:                      player.LastAlivePosition.X,
-		Y:                      player.LastAlivePosition.Y,
-		Z:                      player.LastAlivePosition.Z,
+		X:                      position.X,
+		Y:                      position.Y,
+		Z:                      position.Z,
 	}
 }

@@ -8,8 +8,8 @@ import (
 	"github.com/akiver/cs-demo-analyzer/tests/assertion"
 	"github.com/akiver/cs-demo-analyzer/tests/fake"
 	"github.com/akiver/cs-demo-analyzer/tests/testsutils"
-	"github.com/markus-wa/demoinfocs-golang/v4/pkg/demoinfocs/common"
-	"github.com/markus-wa/demoinfocs-golang/v4/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/events"
 )
 
 // E-frag starts as T, won the knife round and switch to CT.
